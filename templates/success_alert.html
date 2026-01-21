@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>{{.Subject}}</title>
+    <style>
+        body { font-family: Arial, sans-serif; }
+        .container { max-width: 600px; margin: 0 auto; padding: 20px; }
+        .header { background-color: #00b300; color: white; padding: 15px; text-align: center; }
+        .content { background-color: #e6ffe6; padding: 20px; border-left: 5px solid #00b300; }
+        .footer { margin-top: 20px; font-size: 0.8em; color: #888; text-align: center; }
+        .details { background-color: #fff; padding: 15px; border-radius: 5px; margin-top: 15px; }
+        .device-info { font-weight: bold; margin-bottom: 10px; }
+        .recovery-title { font-size: 18px; margin-bottom: 15px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>{{.Subject}}</h1>
+        </div>
+        <div class="content">
+            <div class="recovery-title">✅ 恢复通知：{{.AlertTitle}}</div>
+            <div class="device-info">
+                <div>设备IP：{{.IP}}</div>
+                {{if .Slot}}<div>槽位：{{.Slot}}</div>{{end}}
+                {{if .Port}}<div>端口：{{.Port}}</div>{{end}}
+            </div>
+            <div class="details">
+                <p>{{.Message | nl2br}}</p>
+                {{if .Value}}
+                <div>
+                    <strong>PS：</strong> {{.Value}}
+                </div>
+                {{end}}
+            </div>
+        </div>
+        <div class="footer">
+            分流邮件告警监控系统 | {{.Timestamp}}
+        </div>
+    </div>
+</body>
+</html>

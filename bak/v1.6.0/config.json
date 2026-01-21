@@ -1,0 +1,32 @@
+{
+  "email": {
+    "from": "provincealert@163.com",
+    "password": "RVhaRBL7chzqXmXy",
+    "smtpHost": "10.53.192.57",
+    "smtpPort": "465",
+    "recipients": [
+      "houshenghai@haohandata.com.cn"
+    ]
+  },
+  "portUtilizationThreshold": 85.0,
+  "emailRateLimit": 5,
+  "enableEmail": true,
+  "dropPacketnumThreshold": 28999999999999,
+  "fcsPacketnumThreshold": 120,
+  "ppsDropThreshold": 100,
+  "monitorBoardInterval": 300,
+  "monitorPortInterval": 240,
+  "monitorHealthInterval": 300,
+  "utilHighThresholdCount": 2,
+  "ppsZeroDuration": 100,
+  "boards": [
+    {
+      "ip": "10.44.253.5",
+      "apiPort": "9300"
+    },
+    {
+      "ip": "10.44.253.6",
+      "apiPort": "9300"
+    }
+  ]
+}

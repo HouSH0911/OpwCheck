@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>{{.Subject}}</title>
+    <style>
+        body { font-family: Arial, sans-serif; }
+        .container { max-width: 600px; margin: 0 auto; padding: 20px; }
+        .header { background-color: #ff9900; color: white; padding: 15px; text-align: center; }
+        .content { background-color: #fff3e6; padding: 20px; border-left: 5px solid #ff9900; }
+        .footer { margin-top: 20px; font-size: 0.8em; color: #888; text-align: center; }
+        .severity { font-weight: bold; color: #ff9900; }
+        .details { background-color: #fff; padding: 15px; border-radius: 5px; margin-top: 15px; }
+        .device-info { font-weight: bold; margin-bottom: 10px; }
+        .metric { margin-top: 10px; }
+        .alert-title { font-size: 18px; margin-bottom: 15px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>{{.Subject}}</h1>
+        </div>
+        <div class="content">
+            <div class="alert-title">⚠️ 警告：{{.AlertTitle}}</div>
+            <div class="device-info">
+                <div>设备IP：{{.IP}}</div>
+                {{if .Slot}}<div>槽位：{{.Slot}}</div>{{end}}
+                {{if .Port}}<div>端口：{{.Port}}</div>{{end}}
+            </div>
+            <div class="details">
+                <p>{{.Message | nl2br}}</p>
+                {{if .Value}}
+                <div class="metric">
+                    <strong>PS：</strong> {{.Value}}
+                </div>
+                {{end}}
+                {{if .Threshold}}
+                <div class="metric">
+                    <strong>阈值：</strong> {{.Threshold}}
+                </div>
+                {{end}}
+                <p class="severity">告警等级：警告</p>
+            </div>
+        </div>
+        <div class="footer">
+            分流邮件告警监控系统 | {{.Timestamp}}
+        </div>
+    </div>
+</body>
+</html>
