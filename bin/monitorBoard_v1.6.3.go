@@ -98,34 +98,39 @@ func monitorBoards() {
 							// 状态从normal变为其他状态时告警
 							if lastStatus == "normal" && currentStatus != "normal" {
 								if !boardStatus.BoardAlerts[boardNo] {
-									message := "槽位状态发生变化，请及时确认板卡状态是否正常"
-									data := EmailTemplateData{
-										Subject:    "板卡异常",
-										AlertTitle: "板卡状态异常变化",
-										IP:         ip,
-										Slot:       boardNo,
-										Message:    message,
-										Value:      fmt.Sprintf("状态变化 %s → %s", lastStatus, currentStatus),
+									if cfg.AlertSwitches.BoardStatus {
+										message := "槽位状态发生变化，请及时确认板卡状态是否正常"
+										data := EmailTemplateData{
+											Subject:       "板卡异常",
+											AlertTitle:    "板卡状态异常变化",
+											IP:            ip,
+											HouseLocation: board.HouseLocation,
+											Slot:          boardNo,
+											Message:       message,
+											Value:         fmt.Sprintf("状态变化 %s → %s", lastStatus, currentStatus),
+										}
+										sendAlert("severe", data)
+										log.Printf("设备 %s 的 %s 号槽位板卡状态发生变化：%s -> %s,请确认告警已发送", ip, boardNo, lastStatus, currentStatus)
 									}
-									sendEmail(cfg.Email, "severe", data)
 									boardStatus.BoardAlerts[boardNo] = true
-									log.Printf("设备 %s 的 %s 号槽位板卡状态发生变化：%s -> %s,请确认告警邮件已发送", ip, boardNo, lastStatus, currentStatus)
 								}
 							} else if lastStatus != "normal" && currentStatus == "normal" {
 								if boardStatus.BoardAlerts[boardNo] {
-									message := "槽位状态已恢复正常 normal，板卡已恢复工作。"
-									data := EmailTemplateData{
-										Subject:    "板卡恢复",
-										AlertTitle: "板卡状态恢复",
-										IP:         ip,
-										Slot:       boardNo,
-										Message:    message,
-										Value:      fmt.Sprintf("当前状态：%s", currentStatus),
+									if cfg.AlertSwitches.BoardStatus {
+										message := "槽位状态已恢复正常 normal，板卡已恢复工作。"
+										data := EmailTemplateData{
+											Subject:       "板卡恢复",
+											AlertTitle:    "板卡状态恢复",
+											IP:            ip,
+											HouseLocation: board.HouseLocation,
+											Slot:          boardNo,
+											Message:       message,
+											Value:         fmt.Sprintf("当前状态：%s", currentStatus),
+										}
+										sendAlert("success", data)
+										log.Printf("设备 %s 的 %s 号槽位板卡状态恢复正常：%s,请确认恢复已发送", ip, boardNo, currentStatus)
 									}
-
-									sendEmail(cfg.Email, "success", data)
 									boardStatus.BoardAlerts[boardNo] = false
-									log.Printf("设备 %s 的 %s 号槽位板卡状态恢复正常：%s,请确认恢复邮件已发送", ip, boardNo, currentStatus)
 								}
 							}
 
@@ -207,32 +212,37 @@ func monitorHealth() {
 
 				if !alive {
 					if !healthStatus.Alerts[target] {
-
-						message := "子板通信异常，请立即排查！"
-						data := EmailTemplateData{
-							Subject:    "子板异常",
-							AlertTitle: "子板通信异常",
-							IP:         ip,
-							Slot:       target,
-							Message:    message,
-							Value:      "子板通信失联,请检查子板是否在线，是否可以ping通！",
+						if cfg.AlertSwitches.HealthCheck {
+							message := "子板通信异常，请立即排查！"
+							data := EmailTemplateData{
+								Subject:       "子板异常",
+								AlertTitle:    "子板通信异常",
+								IP:            ip,
+								HouseLocation: board.HouseLocation,
+								Slot:          target,
+								Message:       message,
+								Value:         "子板通信失联,请检查子板是否在线，是否可以ping通！",
+							}
+							sendAlert("severe", data)
+							log.Printf("设备 %s 的 %s 号槽位通信异常, 请确认告警已发送", ip, target)
 						}
-						sendEmail(cfg.Email, "severe", data)
 						healthStatus.Alerts[target] = true
-						log.Printf("设备 %s 的 %s 号槽位通信异常, 请确认告警邮件已发送", ip, target)
 					}
 				} else if healthStatus.Alerts[target] {
-					message := "子板通信已恢复，子板已恢复工作。"
-					data := EmailTemplateData{
-						Subject:    "子板恢复",
-						AlertTitle: "子板通信恢复",
-						IP:         ip,
-						Slot:       target,
-						Message:    message,
+					if cfg.AlertSwitches.HealthCheck {
+						message := "子板通信已恢复，子板已恢复工作。"
+						data := EmailTemplateData{
+							Subject:       "子板恢复",
+							AlertTitle:    "子板通信恢复",
+							IP:            ip,
+							HouseLocation: board.HouseLocation,
+							Slot:          target,
+							Message:       message,
+						}
+						sendAlert("success", data)
+						log.Printf("设备 %s 的 %s 号槽位通信已恢复, 请确认恢复已发送", ip, target)
 					}
-					sendEmail(cfg.Email, "success", data)
 					healthStatus.Alerts[target] = false
-					log.Printf("设备 %s 的 %s 号槽位通信已恢复, 请确认恢复邮件已发送", ip, target)
 				}
 			}
 		}

@@ -25,6 +25,7 @@
             <div class="alert-title">⚠️ 警告：{{.AlertTitle}}</div>
             <div class="device-info">
                 <div>设备IP：{{.IP}}</div>
+                {{if .HouseLocation}}<div>机房位置：{{.HouseLocation}}</div>{{end}}
                 {{if .Slot}}<div>槽位：{{.Slot}}</div>{{end}}
                 {{if .Port}}<div>端口：{{.Port}}</div>{{end}}
             </div>

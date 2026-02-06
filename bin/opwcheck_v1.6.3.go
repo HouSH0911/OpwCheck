@@ -1,14 +1,12 @@
 package main
 
 import (
-	"bytes"
 	"crypto/tls"
 	"encoding/json"
 	"fmt"
 	"html/template"
 	"io"
 	"log"
-	"mime"
 	"net/http"
 	"net/smtp"
 	"os"
@@ -29,42 +27,75 @@ type EmailConfig struct {
 	Recipients []string `json:"recipients"`
 }
 
+// 企业微信配置
+type WechatWorkConfig struct {
+	Enabled             bool     `json:"enabled"`
+	WebhookUrl          string   `json:"webhookUrl"`
+	ProxyEnabled        bool     `json:"proxyEnabled"`
+	ProxyUrl            string   `json:"proxyUrl"`
+	MentionedList       []string `json:"mentionedList"`
+	MentionedMobileList []string `json:"mentionedMobileList"`
+}
+
+// 告警方式配置
+type AlertMethods struct {
+	Email      bool `json:"email"`
+	WechatWork bool `json:"wechatWork"`
+}
+
+// 告警开关配置
+type AlertSwitches struct {
+	BoardStatus     bool `json:"boardStatus"`
+	PortLink        bool `json:"portLink"`
+	PortUtilization bool `json:"portUtilization"`
+	PortRxError     bool `json:"portRxError"`
+	PortTxError     bool `json:"portTxError"`
+	PortRxDrop      bool `json:"portRxDrop"`
+	PortPpsZero     bool `json:"portPpsZero"`
+	HealthCheck     bool `json:"healthCheck"`
+}
+
 // 邮件模板数据
 type EmailTemplateData struct {
-	Subject    string // 邮件主题
-	AlertTitle string // 告警标题
-	IP         string // 设备IP
-	Slot       string // 槽位
-	Port       string // 端口
-	Message    string // 告警信息
-	Value      string // 当前值
-	Threshold  string // 阈值
-	Timestamp  string // 时间戳
+	Subject       string // 邮件主题
+	AlertTitle    string // 告警标题
+	IP            string // 设备IP
+	HouseLocation string // 机房位置
+	Slot          string // 槽位
+	Port          string // 端口
+	Message       string // 告警信息
+	Value         string // 当前值
+	Threshold     string // 阈值
+	Timestamp     string // 时间戳
 }
 
 // 板卡配置
 type BoardConfig struct {
-	IP      string `json:"ip"`      // 设备IP地址
-	APIPort string `json:"apiPort"` // API端口号
+	IP            string `json:"ip"`            // 设备IP地址
+	APIPort       string `json:"apiPort"`       // API端口号
+	HouseLocation string `json:"houseLocation"` // 机房位置
 }
 
 // 配置文件结构
 type Config struct {
-	Email                    EmailConfig   `json:"email"`
-	Boards                   []BoardConfig `json:"boards"`
-	PortUtilizationThreshold float64       `json:"portUtilizationThreshold"` // 添加端口利用率阈值配置
-	UtilHighThresholdCount   int           `json:"utilHighThresholdCount"`   // (v1.6.0新增) 连续几次超过利用率阈值才告警
-	UtilAlertSilencePeriod   int           `json:"utilalertSilencePeriod"`   // (v1.6.1新增) 告警静默时间(分钟)，在该时间内不重复发送同类告警
-	UtilRecoveryCount        int           `json:"utilRecoveryCount"`        // (新增) 连续几次正常才恢复 (难恢复)
-	EmailRateLimit           int           `json:"emailRateLimit"`           // 新增邮件发送频率限制字段
-	EnableEmail              bool          `json:"enableEmail"`              // 是否启用邮件发送
-	FcsPacketnumThreshold    uint64        `json:"fcsPacketnumThreshold"`    // FCS错误包阈值
-	DropPacketnumThreshold   uint64        `json:"dropPacketnumThreshold"`   // 丢包阈值
-	PpsZeroDuration          int           `json:"ppsZeroDuration"`          // (新增) PPS为0持续多久才告警(秒)
-	PpsDropThreshold         uint64        `json:"ppsDropThreshold"`         // (新增) PPS陡降告警的触发阈值
-	MonitorBoardInterval     int           `json:"monitorBoardInterval"`     // (新增) 板卡检查间隔(秒)
-	MonitorPortInterval      int           `json:"monitorPortInterval"`      // (新增) 端口检查间隔(秒)
-	MonitorHealthInterval    int           `json:"monitorHealthInterval"`    // (新增) 健康检查间隔(秒)
+	Email                    EmailConfig      `json:"email"`
+	WechatWork               WechatWorkConfig `json:"wechatWork"`
+	AlertMethods             AlertMethods     `json:"alertMethods"`
+	AlertSwitches            AlertSwitches    `json:"alertSwitches"`
+	Boards                   []BoardConfig    `json:"boards"`
+	PortUtilizationThreshold float64          `json:"portUtilizationThreshold"` // 添加端口利用率阈值配置
+	UtilHighThresholdCount   int              `json:"utilHighThresholdCount"`   // (v1.6.0新增) 连续几次超过利用率阈值才告警
+	UtilAlertSilencePeriod   int              `json:"utilalertSilencePeriod"`   // (v1.6.1新增) 告警静默时间(分钟)，在该时间内不重复发送同类告警
+	UtilRecoveryCount        int              `json:"utilRecoveryCount"`        // (新增) 连续几次正常才恢复 (难恢复)
+	EmailRateLimit           int              `json:"emailRateLimit"`           // 新增邮件发送频率限制字段
+	EnableEmail              bool             `json:"enableEmail"`              // 是否启用邮件发送
+	FcsPacketnumThreshold    uint64           `json:"fcsPacketnumThreshold"`    // FCS错误包阈值
+	DropPacketnumThreshold   uint64           `json:"dropPacketnumThreshold"`   // 丢包阈值
+	PpsZeroDuration          int              `json:"ppsZeroDuration"`          // (新增) PPS为0持续多久才告警(秒)
+	PpsDropThreshold         uint64           `json:"ppsDropThreshold"`         // (新增) PPS陡降告警的触发阈值
+	MonitorBoardInterval     int              `json:"monitorBoardInterval"`     // (新增) 板卡检查间隔(秒)
+	MonitorPortInterval      int              `json:"monitorPortInterval"`      // (新增) 端口检查间隔(秒)
+	MonitorHealthInterval    int              `json:"monitorHealthInterval"`    // (新增) 健康检查间隔(秒)
 }
 
 // 板卡状态结构
@@ -114,6 +145,14 @@ type PortStatusResponse [][]PortStatus
 type PortCounterResponse [][]PortCounter
 
 type HealthResponse []HealthStatus
+
+// 企业微信消息结构
+type WechatWorkMessage struct {
+	MsgType  string `json:"msgtype"`
+	Markdown struct {
+		Content string `json:"content"`
+	} `json:"markdown"`
+}
 
 // 端口详情结构
 type PortDetail struct {
@@ -276,230 +315,23 @@ func getProjectRoot() (string, error) {
 	return filepath.Dir(filepath.Dir(exePath)), nil
 }
 
-// 初始化连接池 (在main函数中调用)
-func initSMTPPool(emailConfig EmailConfig, poolSize int) {
-	smtpClientPool = make(chan *smtp.Client, poolSize)
+// 统一告警发送函数
+func sendAlert(alertLevel string, data EmailTemplateData) {
+	configMutex.RLock()
+	cfg := config
+	configMutex.RUnlock()
 
-	for i := 0; i < poolSize; i++ {
-		conn, err := createSMTPConnection(emailConfig)
-		if err == nil {
-			smtpClientPool <- conn
-		}
-	}
-}
-
-// 创建持久化连接
-func createSMTPConnection(emailConfig EmailConfig) (*smtp.Client, error) {
-	tlsConfig := &tls.Config{InsecureSkipVerify: true}
-	conn, err := tls.Dial("tcp", emailConfig.SMTPHost+":"+emailConfig.SMTPPort, tlsConfig)
-	if err != nil {
-		errorLogger.Printf("SMTP 连接失败: %v", err)
-		return nil, err
-	}
-
-	client, err := smtp.NewClient(conn, emailConfig.SMTPHost)
-	if err != nil {
-		errorLogger.Printf("SMTP Client 创建失败: %v", err)
-		return nil, err
-	}
-
-	auth := smtp.PlainAuth("", emailConfig.From, emailConfig.Password, emailConfig.SMTPHost)
-	if err := client.Auth(auth); err != nil {
-		return nil, err
-	}
-
-	return client, nil
-}
-
-// 从连接池获取客户端
-func getSMTPClient() (*smtp.Client, error) {
-	select {
-	case client := <-smtpClientPool:
-		return client, nil
-	default:
-		return nil, fmt.Errorf("连接池耗尽")
-	}
-}
-
-// 归还连接到连接池
-func returnSMTPClient(client *smtp.Client) {
-	smtpClientPool <- client
-}
-
-// 初始化邮件队列 (在main函数中调用)
-func initEmailQueue(workers int, rateLimit int) {
-	emailQueue = &EmailQueue{
-		queue: make(chan emailTask, 1000), // 缓冲队列
-	}
-
-	// 限速器：产生令牌
-	tokenBucket := make(chan struct{}, 1)
-	go func() {
-		ticker := time.NewTicker(time.Duration(rateLimit) * time.Second)
-		defer ticker.Stop()
-		for range ticker.C {
-			select {
-			case tokenBucket <- struct{}{}: // 每隔 rateLimit 秒发一个令牌
-			default:
-			}
-		}
-	}()
-
-	// 启动多个 worker
-	for i := 0; i < workers; i++ {
-		emailQueue.wg.Add(1)
-		go func(id int) {
-			defer emailQueue.wg.Done()
-			for task := range emailQueue.queue {
-				<-tokenBucket // ⏳ 等待令牌（保证全局限速）
-				sendEmailInternal(task.emailConfig, task.alertLevel, task.data)
-			}
-		}(i)
-	}
-}
-
-// 添加邮件任务到队列
-func (q *EmailQueue) AddTask(emailConfig EmailConfig, alertLevel string, data EmailTemplateData) {
-	q.queue <- emailTask{emailConfig, alertLevel, data}
-}
-
-// 关闭队列 (在main退出时调用)
-func (q *EmailQueue) Close() {
-	close(q.queue)
-	q.wg.Wait()
-}
-
-// 外部调用接口 (替换原sendEmail)
-func sendEmail(emailConfig EmailConfig, alertLevel string, data EmailTemplateData) {
-	if !config.EnableEmail {
-		log.Printf("邮件发送被禁用，告警内容仅记录日志: %s", data.Subject)
-		return
-	}
-	// 添加任务到队列
-	if emailQueue != nil {
-		emailQueue.AddTask(emailConfig, alertLevel, data)
-	} else {
-		// 降级处理：直接发送（不推荐）
-		sendEmailInternal(emailConfig, alertLevel, data)
-	}
-}
-
-func sendEmailInternal(emailConfig EmailConfig, alertType string, data EmailTemplateData) {
-	// 设置默认值
 	if data.Timestamp == "" {
 		data.Timestamp = time.Now().Format("2006-01-02 15:04:05")
 	}
 
-	// 根据告警类型选择模板
-	templateName := ""
-	switch alertType {
-	case "severe":
-		templateName = "severe_alert.html"
-		data.Subject = "🚨 严重告警: " + data.Subject
-	case "warning":
-		templateName = "warning_alert.html"
-		data.Subject = "⚠️ 警告: " + data.Subject
-	case "success":
-		templateName = "success_alert.html"
-		data.Subject = "✅ 恢复: " + data.Subject
-	default:
-		log.Printf("未知告警类型: %s", alertType)
-		return
+	if cfg.AlertMethods.Email && cfg.EnableEmail {
+		sendEmail(cfg.Email, alertLevel, data)
 	}
 
-	// 渲染HTML
-	var body bytes.Buffer
-	if err := templates.ExecuteTemplate(&body, templateName, data); err != nil {
-		log.Printf("渲染邮件模板失败: %v", err)
-		return
+	if cfg.AlertMethods.WechatWork && cfg.WechatWork.Enabled {
+		sendWechatWorkAlert(cfg.WechatWork, alertLevel, data)
 	}
-
-	// 发送邮件（保留原有发送逻辑，但修改内容为HTML）
-	from := emailConfig.From
-	to := strings.Join(emailConfig.Recipients, ",")
-
-	// 创建邮件体
-	headers := map[string]string{
-		"From":         from,
-		"To":           to,
-		"Subject":      mime.QEncoding.Encode("UTF-8", data.Subject),
-		"MIME-Version": "1.0",
-		"Content-Type": "text/html; charset=UTF-8",
-	}
-
-	var msg bytes.Buffer
-	for k, v := range headers {
-		msg.WriteString(fmt.Sprintf("%s: %s\r\n", k, v))
-	}
-	msg.WriteString("\r\n")
-	msg.Write(body.Bytes())
-
-	// 获取SMTP客户端（优先池子）
-	client, err := getSMTPClient()
-	if err != nil {
-		// 池子空了 → 新建一个
-		client, err = createSMTPConnection(emailConfig)
-		if err != nil {
-			log.Printf("创建SMTP连接失败: %v", err)
-			return
-		}
-		defer client.Close()
-	} else {
-		// 检查连接是否健康
-		if err := client.Noop(); err != nil {
-			log.Printf("SMTP连接失效，重建中: %v", err)
-			client.Close()
-			client, err = createSMTPConnection(emailConfig)
-			if err != nil {
-				log.Printf("重建SMTP连接失败: %v", err)
-				return
-			}
-			defer client.Close()
-		} else {
-			// 连接是健康的 → 用完还回池子
-			defer returnSMTPClient(client)
-		}
-	}
-
-	// 设置发件人
-	if err := client.Mail(emailConfig.From); err != nil {
-		log.Printf("设置发件人失败: %v，尝试重建连接", err)
-		client.Close()
-		client, err = createSMTPConnection(emailConfig)
-		if err != nil {
-			log.Printf("重建SMTP连接失败: %v", err)
-			return
-		}
-		defer client.Close()
-
-		if err := client.Mail(emailConfig.From); err != nil {
-			log.Printf("重建连接后仍设置发件人失败: %v", err)
-			return
-		}
-	}
-
-	// 设置收件人
-	for _, recipient := range emailConfig.Recipients {
-		if err := client.Rcpt(recipient); err != nil {
-			log.Printf("设置收件人失败: %v", err)
-			continue
-		}
-	}
-
-	// 写入数据
-	wc, err := client.Data()
-	if err != nil {
-		log.Printf("获取邮件数据流失败: %v", err)
-		return
-	}
-	defer wc.Close()
-
-	if _, err := wc.Write(msg.Bytes()); err != nil {
-		log.Printf("写入邮件数据失败: %v", err)
-		return
-	}
-
-	log.Printf("邮件发送成功: %s", data.Subject)
 }
 
 // 带重试机制的API请求函数

@@ -8,9 +8,30 @@
       "houshenghai@haohandata.com.cn"
     ]
   },
-  "portUtilizationThreshold": 85.0,
-  "emailRateLimit": 5,
+  "wechatWork": {
+    "enabled": true,
+    "webhookUrl": "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=075fc2ec-713d-4127-bf52-be2ca4e7b373",
+    "proxyEnabled": true,
+    "proxyUrl": "",
+    "mentionedList": [],
+    "mentionedMobileList": []
+  },
+  "alertMethods": {
+    "email": true,
+    "wechatWork": true
+  },
+  "alertSwitches": {
+    "boardStatus": true,
+    "portLink": true,
+    "portUtilization": true,
+    "portRxError": true,
+    "portTxError": true,
+    "portRxDrop": true,
+    "portPpsZero": true,
+    "healthCheck": true
+  },
   "enableEmail": true,
+  "emailRateLimit": 5,
   "dropPacketnumThreshold": 28999999999999,
   "fcsPacketnumThreshold": 120,
   "ppsDropThreshold": 100,
@@ -18,17 +39,20 @@
   "monitorBoardInterval": 300,
   "monitorPortInterval": 240,
   "monitorHealthInterval": 300,
+  "portUtilizationThreshold": 85.0,
   "utilHighThresholdCount": 2,
   "utilalertSilencePeriod": 80,
   "utilRecoveryCount": 5,
   "boards": [
     {
       "ip": "10.44.253.5",
-      "apiPort": "9300"
+      "apiPort": "9300",
+      "houseLocation": "南数IDC机房"
     },
     {
       "ip": "10.44.253.6",
-      "apiPort": "9300"
+      "apiPort": "9300",
+      "houseLocation": "南数IDC机房"
     }
   ]
 }

@@ -142,32 +142,38 @@ func monitorPorts() {
 						// 处理端口状态
 						if portData.Link == "down" {
 							if !boardStatus.PortAlerts[portName] {
-								message := "接口link状态为down，请立即排查！"
-								data := EmailTemplateData{
-									Subject:    "端口DOWN",
-									AlertTitle: "端口链路中断",
-									IP:         ip,
-									Slot:       slot,
-									Port:       portName,
-									Message:    message,
+								if cfg.AlertSwitches.PortLink {
+									message := "接口link状态为down，请立即排查！"
+									data := EmailTemplateData{
+										Subject:       "端口DOWN",
+										AlertTitle:    "端口链路中断",
+										IP:            ip,
+										HouseLocation: board.HouseLocation,
+										Slot:          slot,
+										Port:          portName,
+										Message:       message,
+									}
+									sendAlert("severe", data)
+									log.Printf("设备 %s 的 %s 号槽位端口 %s 状态 down, 请确认告警已发送", ip, slot, portName)
 								}
-								sendEmail(cfg.Email, "severe", data)
 								boardStatus.PortAlerts[portName] = true
-								log.Printf("设备 %s 的 %s 号槽位端口 %s 状态 down, 请确认告警邮件已发送", ip, slot, portName)
 							}
 						} else if boardStatus.PortAlerts[portName] {
-							message := "接口状态已恢复为up，端口已恢复工作。"
-							data := EmailTemplateData{
-								Subject:    "端口恢复",
-								AlertTitle: "端口link状态恢复",
-								IP:         ip,
-								Slot:       slot,
-								Port:       portName,
-								Message:    message,
+							if cfg.AlertSwitches.PortLink {
+								message := "接口状态已恢复为up，端口已恢复工作。"
+								data := EmailTemplateData{
+									Subject:       "端口恢复",
+									AlertTitle:    "端口link状态恢复",
+									IP:            ip,
+									HouseLocation: board.HouseLocation,
+									Slot:          slot,
+									Port:          portName,
+									Message:       message,
+								}
+								sendAlert("success", data)
+								log.Printf("设备 %s 的 %s 号槽位端口 %s 状态已 UP, 请确认恢复已发送", ip, slot, portName)
 							}
-							sendEmail(cfg.Email, "success", data)
 							boardStatus.PortAlerts[portName] = false
-							log.Printf("设备 %s 的 %s 号槽位端口 %s 状态已 UP, 请确认恢复邮件已发送", ip, slot, portName)
 						}
 
 						// 如果端口down，跳过利用率和错误检查
@@ -256,26 +262,29 @@ func monitorPorts() {
 
 											//message := fmt.Sprintf("IP地址：%s \n槽位/端口号：%s \n告警信息：端口利用率超过阈值%.2f%%！接收利用率: %.2f%%，发送利用率: %.2f%%",
 											//ip, portName, utilThreshold, rxUtil, txUtil)
-											message := "端口利用率超过阈值！"
-											// 如果是重复告警，修改一下措辞
-											if boardStatus.PortUtilAlerts[portName] {
-												message = fmt.Sprintf("端口利用率持续过高 (已持续超过%d分钟)", silencePeriod)
+											if cfg.AlertSwitches.PortUtilization {
+												message := "端口利用率超过阈值！"
+												// 如果是重复告警，修改一下措辞
+												if boardStatus.PortUtilAlerts[portName] {
+													message = fmt.Sprintf("端口利用率持续过高 (已持续超过%d分钟)", silencePeriod)
+												}
+												data := EmailTemplateData{
+													Subject:       "利用率过高",
+													AlertTitle:    "端口利用率超过阈值",
+													IP:            ip,
+													HouseLocation: board.HouseLocation,
+													Port:          portName,
+													Message:       message,
+													Value:         fmt.Sprintf("接收: %.2f%%，发送: %.2f%% (已连续 %d 次超标)", rxUtil, txUtil, currentHighCount),
+													Threshold:     fmt.Sprintf("%.2f%%", utilThreshold),
+												}
+												sendAlert("warning", data)
+												log.Printf("设备 %s 的 %s 号槽位端口 %s 利用率过高: 接收: %.2f%%，发送: %.2f%%, 请确认告警已发送", ip, slot, portName, rxUtil, txUtil)
 											}
-											data := EmailTemplateData{
-												Subject:    "利用率过高",
-												AlertTitle: "端口利用率超过阈值",
-												IP:         ip,
-												Port:       portName,
-												Message:    message,
-												Value:      fmt.Sprintf("接收: %.2f%%，发送: %.2f%% (已连续 %d 次超标)", rxUtil, txUtil, currentHighCount),
-												Threshold:  fmt.Sprintf("%.2f%%", utilThreshold),
-											}
-											sendEmail(cfg.Email, "warning", data)
 											// ★关键修改：更新告警时间
 											boardStatus.PortDetails[portName].LastUtilAlertTime = time.Now()
 											boardStatus.PortUtilAlerts[portName] = true
 											boardStatus.PortDetails[portName].IsUtilSilenced = false // 重置静默标记
-											log.Printf("设备 %s 的 %s 号槽位端口 %s 利用率过高: 接收: %.2f%%，发送: %.2f%%, 请确认告警邮件已发送", ip, slot, portName, rxUtil, txUtil)
 										} else {
 											// 处于静默期，仅记录日志，不发邮件
 											// 但我们需要更新状态以确保不会因为逻辑漏洞漏掉状态标记
@@ -302,23 +311,25 @@ func monitorPorts() {
 									boardStatus.PortDetails[portName].NormalUtilCount++
 									currentNormalCount := boardStatus.PortDetails[portName].NormalUtilCount
 
-									// B4. 判断是否达到“恢复阈值” (例如连续3次正常)
+									// B4. 判断是否达到"恢复阈值" (例如连续3次正常)
 									if currentNormalCount >= recoveryCountThreshold {
 										if !boardStatus.PortDetails[portName].IsUtilSilenced {
 											//message := fmt.Sprintf("恢复: %s\n信息：%s 端口利用率已恢复正常\n接收利用率: %.2f%%，发送利用率: %.2f%%",
 											//ip, portName, rxUtil, txUtil)
-											message := "端口利用率已降低！"
-											data := EmailTemplateData{
-												Subject:    "利用率恢复",
-												AlertTitle: "端口利用率恢复正常",
-												IP:         ip,
-												Port:       portName,
-												Message:    message,
-												Value:      fmt.Sprintf("接收: %.2f%%，发送: %.2f%%", rxUtil, txUtil),
+											if cfg.AlertSwitches.PortUtilization {
+												message := "端口利用率已降低！"
+												data := EmailTemplateData{
+													Subject:       "利用率恢复",
+													AlertTitle:    "端口利用率恢复正常",
+													IP:            ip,
+													HouseLocation: board.HouseLocation,
+													Port:          portName,
+													Message:       message,
+													Value:         fmt.Sprintf("接收: %.2f%%，发送: %.2f%%", rxUtil, txUtil),
+												}
+												sendAlert("success", data)
+												log.Printf("设备 %s 的 %s 号槽位端口 %s 利用率已降低: 接收: %.2f%%，发送: %.2f%%, 请确认恢复已发送", ip, slot, portName, rxUtil, txUtil)
 											}
-											sendEmail(cfg.Email, "success", data)
-											boardStatus.PortUtilAlerts[portName] = false
-											log.Printf("设备 %s 的 %s 号槽位端口 %s 利用率已降低: 接收: %.2f%%，发送: %.2f%%, 请确认恢复邮件已发送", ip, slot, portName, rxUtil, txUtil)
 										} else {
 											log.Printf("设备 %s 端口 %s 利用率隐式恢复 (此前告警被静默)", ip, portName)
 										}
@@ -384,32 +395,38 @@ func monitorPorts() {
 								// 检查接收错误增长
 								if rxIncrement > fcsThreshold {
 									if !boardStatus.PortRxErrorAlerts[portName] {
-										message := "接收端口错误计数增加！"
-										data := EmailTemplateData{
-											Subject:    "接收错包增长",
-											AlertTitle: "端口接收错误包计数增长",
-											IP:         ip,
-											Port:       portName,
-											Message:    message,
-											Value:      fmt.Sprintf("当前值：%d，增量：%d，当前设置为5分钟增长100个错包告警。", currentRxFcsError, rxIncrement),
+										if cfg.AlertSwitches.PortRxError {
+											message := "接收端口错误计数增加！"
+											data := EmailTemplateData{
+												Subject:       "接收错包增长",
+												AlertTitle:    "端口接收错误包计数增长",
+												IP:            ip,
+												HouseLocation: board.HouseLocation,
+												Port:          portName,
+												Message:       message,
+												Value:         fmt.Sprintf("当前值：%d，增量：%d，当前设置为5分钟增长100个错包告警。", currentRxFcsError, rxIncrement),
+											}
+											sendAlert("severe", data)
+											log.Printf("设备 %s 的 %s 号槽位端口 %s 接收错包增长了 %d, 请确认告警已发送", ip, slot, portName, rxIncrement)
 										}
-										sendEmail(cfg.Email, "severe", data)
 										boardStatus.PortRxErrorAlerts[portName] = true
-										log.Printf("设备 %s 的 %s 号槽位端口 %s 接收错包增长了 %d, 请确认告警邮件已发送", ip, slot, portName, rxIncrement)
 									}
 								} else if boardStatus.PortRxErrorAlerts[portName] {
-									message := "接收端口错误计数稳定！"
-									data := EmailTemplateData{
-										Subject:    "接收错包稳定",
-										AlertTitle: "端口接收错误包计数稳定",
-										IP:         ip,
-										Port:       portName,
-										Message:    message,
-										Value:      fmt.Sprintf("当前值：%d，增量：%d", currentRxFcsError, rxIncrement),
+									if cfg.AlertSwitches.PortRxError {
+										message := "接收端口错误计数稳定！"
+										data := EmailTemplateData{
+											Subject:       "接收错包稳定",
+											AlertTitle:    "端口接收错误包计数稳定",
+											IP:            ip,
+											HouseLocation: board.HouseLocation,
+											Port:          portName,
+											Message:       message,
+											Value:         fmt.Sprintf("当前值：%d，增量：%d", currentRxFcsError, rxIncrement),
+										}
+										sendAlert("success", data)
+										log.Printf("设备 %s 的 %s 号槽位端口 %s 接收错包无增长, 请确认恢复已发送", ip, slot, portName)
 									}
-									sendEmail(cfg.Email, "success", data)
 									boardStatus.PortRxErrorAlerts[portName] = false
-									log.Printf("设备 %s 的 %s 号槽位端口 %s 接收错包无增长, 请确认恢复邮件已发送", ip, slot, portName)
 								}
 							}
 							if currentTxFcsError < lastTxFcsError {
@@ -421,32 +438,38 @@ func monitorPorts() {
 								// 检查发送错误增长
 								if txIncrement > fcsThreshold {
 									if !boardStatus.PortTxErrorAlerts[portName] {
-										message := "发送端口错误计数增加！"
-										data := EmailTemplateData{
-											Subject:    "发送错包增长",
-											AlertTitle: "端口发送错误包计数增长",
-											IP:         ip,
-											Port:       portName,
-											Message:    message,
-											Value:      fmt.Sprintf("当前值：%d，增量：%d，设置为5分钟增长100告警。", currentTxFcsError, txIncrement),
+										if cfg.AlertSwitches.PortTxError {
+											message := "发送端口错误计数增加！"
+											data := EmailTemplateData{
+												Subject:       "发送错包增长",
+												AlertTitle:    "端口发送错误包计数增长",
+												IP:            ip,
+												HouseLocation: board.HouseLocation,
+												Port:          portName,
+												Message:       message,
+												Value:         fmt.Sprintf("当前值：%d，增量：%d，设置为5分钟增长100告警。", currentTxFcsError, txIncrement),
+											}
+											sendAlert("severe", data)
+											log.Printf("设备 %s 的 %s 号槽位端口 %s 发送错包增长了 %d, 请确认告警已发送", ip, slot, portName, txIncrement)
 										}
-										sendEmail(cfg.Email, "severe", data)
 										boardStatus.PortTxErrorAlerts[portName] = true
-										log.Printf("设备 %s 的 %s 号槽位端口 %s 发送错包增长了 %d, 请确认告警邮件已发送", ip, slot, portName, txIncrement)
 									}
 								} else if boardStatus.PortTxErrorAlerts[portName] {
-									message := "发送端口错误计数已稳定"
-									data := EmailTemplateData{
-										Subject:    "发送错包稳定",
-										AlertTitle: "端口发送错误包计数稳定",
-										IP:         ip,
-										Port:       portName,
-										Message:    message,
-										Value:      fmt.Sprintf("当前值：%d，增量：%d", currentTxFcsError, txIncrement),
+									if cfg.AlertSwitches.PortTxError {
+										message := "发送端口错误计数已稳定"
+										data := EmailTemplateData{
+											Subject:       "发送错包稳定",
+											AlertTitle:    "端口发送错误包计数稳定",
+											IP:            ip,
+											HouseLocation: board.HouseLocation,
+											Port:          portName,
+											Message:       message,
+											Value:         fmt.Sprintf("当前值：%d，增量：%d", currentTxFcsError, txIncrement),
+										}
+										sendAlert("success", data)
+										log.Printf("设备 %s 的 %s 号槽位端口 %s 发送错包无增长, 请确认恢复已发送", ip, slot, portName)
 									}
-									sendEmail(cfg.Email, "success", data)
 									boardStatus.PortTxErrorAlerts[portName] = false
-									log.Printf("设备 %s 的 %s 号槽位端口 %s 发送错包无增长, 请确认恢复邮件已发送", ip, slot, portName)
 								}
 
 							}
@@ -469,32 +492,38 @@ func monitorPorts() {
 								rxDropIncrement := currentRxDrop - lastRxDrop
 								if rxDropIncrement > dropThreshold { // 超过丢包阈值数量
 									if !boardStatus.PortRxDropAlerts[portName] {
-										message := "接收端口丢包计数增加！"
-										data := EmailTemplateData{
-											Subject:    "接收丢包增长",
-											AlertTitle: "端口接收丢包计数增长",
-											IP:         ip,
-											Port:       portName,
-											Message:    message,
-											Value:      fmt.Sprintf("当前值：%d，增量：%d，设置为5分钟增长120个包告警。", currentRxDrop, rxDropIncrement),
+										if cfg.AlertSwitches.PortRxDrop {
+											message := "接收端口丢包计数增加！"
+											data := EmailTemplateData{
+												Subject:       "接收丢包增长",
+												AlertTitle:    "端口接收丢包计数增长",
+												IP:            ip,
+												HouseLocation: board.HouseLocation,
+												Port:          portName,
+												Message:       message,
+												Value:         fmt.Sprintf("当前值：%d，增量：%d，设置为5分钟增长120个包告警。", currentRxDrop, rxDropIncrement),
+											}
+											sendAlert("warning", data)
+											log.Printf("设备 %s 的 %s 号槽位端口 %s 接收丢包增长了 %d, 请确认告警已发送", ip, slot, portName, rxDropIncrement)
 										}
-										sendEmail(cfg.Email, "warning", data)
 										boardStatus.PortRxDropAlerts[portName] = true
-										log.Printf("设备 %s 的 %s 号槽位端口 %s 接收丢包增长了 %d, 请确认告警邮件已发送", ip, slot, portName, rxDropIncrement)
 									}
 								} else if boardStatus.PortRxDropAlerts[portName] {
-									message := "接收端口丢包计数已稳定"
-									data := EmailTemplateData{
-										Subject:    "接收丢包稳定",
-										AlertTitle: "端口接收丢包计数稳定",
-										IP:         ip,
-										Port:       portName,
-										Message:    message,
-										Value:      fmt.Sprintf("当前值：%d，增量：%d", currentRxDrop, rxDropIncrement),
+									if cfg.AlertSwitches.PortRxDrop {
+										message := "接收端口丢包计数已稳定"
+										data := EmailTemplateData{
+											Subject:       "接收丢包稳定",
+											AlertTitle:    "端口接收丢包计数稳定",
+											IP:            ip,
+											HouseLocation: board.HouseLocation,
+											Port:          portName,
+											Message:       message,
+											Value:         fmt.Sprintf("当前值：%d，增量：%d", currentRxDrop, rxDropIncrement),
+										}
+										sendAlert("success", data)
+										log.Printf("设备 %s 的 %s 号槽位端口 %s 接收丢包无增长, 请确认恢复已发送", ip, slot, portName)
 									}
-									sendEmail(cfg.Email, "success", data)
 									boardStatus.PortRxDropAlerts[portName] = false
-									log.Printf("设备 %s 的 %s 号槽位端口 %s 接收丢包无增长, 请确认恢复邮件已发送", ip, slot, portName)
 								}
 							}
 							// 更新丢包计数
@@ -543,18 +572,21 @@ func monitorPorts() {
 							if currentRxPps > 0 || currentTxPps > 0 {
 								// 检查是否是从告警状态恢复的
 								if boardStatus.PpsZeroAlertSent[portName] {
-									message := "端口PPS速率已恢复至非0状态。"
-									data := EmailTemplateData{
-										Subject:    "端口PPS恢复",
-										AlertTitle: "端口PPS恢复",
-										IP:         ip,
-										Port:       portName,
-										Message:    message,
-										Value:      fmt.Sprintf("当前RxPps/TxPps: %d / %d, 上一轮RxPps/TxPps: %d / %d", currentRxPps, currentTxPps, lastRxPps, lastTxPps),
+									if cfg.AlertSwitches.PortPpsZero {
+										message := "端口PPS速率已恢复至非0状态。"
+										data := EmailTemplateData{
+											Subject:       "端口PPS恢复",
+											AlertTitle:    "端口PPS恢复",
+											IP:            ip,
+											HouseLocation: board.HouseLocation,
+											Port:          portName,
+											Message:       message,
+											Value:         fmt.Sprintf("当前RxPps/TxPps: %d / %d, 上一轮RxPps/TxPps: %d / %d", currentRxPps, currentTxPps, lastRxPps, lastTxPps),
+										}
+										sendAlert("success", data)
+										log.Printf("设备 %s 的端口 %s PPS恢复正常，请确认恢复已发送", ip, portName)
 									}
-									sendEmail(cfg.Email, "success", data)
 									boardStatus.PpsZeroAlertSent[portName] = false
-									log.Printf("设备 %s 的端口 %s PPS恢复正常，请确认恢复邮件已发送", ip, portName)
 								}
 								// 无论是否发送过告警，只要流量恢复，就清除计时器
 								portDetail.PpsZeroSince = time.Time{}
@@ -581,18 +613,21 @@ func monitorPorts() {
 								// 检查是否需要发送告警
 								// 条件：计时器已启动 且 持续时间已超阈值 且 尚未发送告警
 								if !portDetail.PpsZeroSince.IsZero() && now.Sub(portDetail.PpsZeroSince) >= time.Duration(zeroDurationConf)*time.Second && !boardStatus.PpsZeroAlertSent[portName] {
-									message := "端口PPS速率降为0并持续超过统计周期！"
-									data := EmailTemplateData{
-										Subject:    "端口PPS为0告警",
-										AlertTitle: "端口PPS异常",
-										IP:         ip,
-										Port:       portName,
-										Message:    message,
-										Value:      fmt.Sprintf("接收PPS: %d，发送PPS: %d", currentRxPps, currentTxPps),
+									if cfg.AlertSwitches.PortPpsZero {
+										message := "端口PPS速率降为0并持续超过统计周期！"
+										data := EmailTemplateData{
+											Subject:       "端口PPS为0告警",
+											AlertTitle:    "端口PPS异常",
+											IP:            ip,
+											HouseLocation: board.HouseLocation,
+											Port:          portName,
+											Message:       message,
+											Value:         fmt.Sprintf("接收PPS: %d，发送PPS: %d", currentRxPps, currentTxPps),
+										}
+										sendAlert("warning", data)
+										log.Printf("设备 %s 的端口 %s PPS为0超过周期，请确认告警已发送", ip, portName)
 									}
-									sendEmail(cfg.Email, "warning", data)
 									boardStatus.PpsZeroAlertSent[portName] = true
-									log.Printf("设备 %s 的端口 %s PPS为0超过周期，请确认告警邮件已发送", ip, portName)
 								}
 							}
 

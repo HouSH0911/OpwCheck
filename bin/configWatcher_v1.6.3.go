@@ -39,8 +39,8 @@ func reloadConfig() error {
 
 	// 更新全局配置
 	config = newConfig
-	log.Printf("配置已重新加载 - 邮件发送: %v, 邮件接收：%v, 端口利用率阈值: %v, 邮件发送开关: %v, 错包数量阈值: %v, 丢包数量阈值: %v, 板卡状态监控间隔：%v秒, 端口状态监控间隔：%v秒, 板卡健康监控间隔：%v秒, 利用率超阈值次数告警: %v, 利用率静默期: %v分钟, 利用率难恢复次数: %v",
-		config.Email.From, config.Email.Recipients, config.PortUtilizationThreshold, config.EnableEmail, config.FcsPacketnumThreshold,
+	log.Printf("配置已重新加载 - 邮件发送: %v, 邮件接收：%v, 企业微信: %v, 告警方式(邮件/微信): %v/%v, 端口利用率阈值: %v, 邮件发送开关: %v, 错包数量阈值: %v, 丢包数量阈值: %v, 板卡状态监控间隔：%v秒, 端口状态监控间隔：%v秒, 板卡健康监控间隔：%v秒, 利用率超阈值次数告警: %v, 利用率静默期: %v分钟, 利用率难恢复次数: %v",
+		config.Email.From, config.Email.Recipients, config.WechatWork.Enabled, config.AlertMethods.Email, config.AlertMethods.WechatWork, config.PortUtilizationThreshold, config.EnableEmail, config.FcsPacketnumThreshold,
 		config.DropPacketnumThreshold, config.MonitorBoardInterval, config.MonitorPortInterval, config.MonitorHealthInterval, config.UtilHighThresholdCount,
 		config.UtilAlertSilencePeriod, config.UtilRecoveryCount)
 	return nil
